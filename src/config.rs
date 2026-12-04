@@ -10,17 +10,7 @@ pub fn gen_default_file(path: PathBuf) {
         return;
     }
     let mut f = f.unwrap();
-    f.write_all(
-        b"src_path: src/
-static_path: static/
-include_path: include/
-site_path: _site/
-header_name: head.html
-page_start_name: page_start.html
-page_end_name: page_end.html
-default_title: Page Title
-server_port: 8000",
-    )
+    f.write_all(include_str!("default.conf").as_bytes())
     .expect("Error: failed to write to ssg.conf");
 }
 
