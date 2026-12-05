@@ -1,19 +1,52 @@
 use std::{
-    fs::{File, read_to_string},
+    fs::{File, read_to_string, create_dir},
     io::Write,
     path::PathBuf,
+    process::ExitCode
 };
 
-pub fn gen_default_file(path: PathBuf) {
-    let f = File::create_new(path);
-    if f.is_err() {
-        return;
+fn create_and_write(path: &str, data: &[u8]) -> Result<(), ExitCode> {
+    match File::create_new(path) {
+        Ok(mut file) => {
+            if let Err(e) = file.write_all(data) {
+                eprintln!("{}", e);
+                eprintln!("Error: could not write to file '{}'", path);
+                return Err(ExitCode::from(3)); 
+            }
+            Ok(())
+        }
+
+        Err(e) => {
+            eprintln!("{}", e);
+            eprintln!("Error: could not create file '{}'", path);
+            Err(ExitCode::from(3))
+        } 
     }
-    let mut f = f.unwrap();
-    f.write_all(include_str!("default.conf").as_bytes())
-    .expect("Error: failed to write to ssg.conf");
 }
 
+
+// generate default files
+pub fn gen_default_files() -> Result<(), ExitCode> {
+    // create ssg.conf
+    create_and_write("ssg.conf", include_str!("defaults/ssg.conf").as_bytes())?; 
+
+    // create all the directories
+    let directories = ["src", "static", "include", "_site"];
+    for d in directories {
+        if let Err(e) = create_dir(d) {
+            eprintln!("{}", e);
+            eprintln!("Error: could not create directory '{}'", d);
+            return Err(ExitCode::from(3));
+        }
+    }
+    
+    // create include/template.html
+    create_and_write("include/template.html", include_str!("defaults/ssg.conf").as_bytes())?; 
+
+    Ok(())
+}
+
+// struct that holds configuration info, for passing around
 pub struct Config {
     pub base_dir: PathBuf,
     pub src_path: String,
@@ -21,13 +54,12 @@ pub struct Config {
     pub site_path: String,
     pub default_title: String,
     pub include_path: String,
-    pub header_name: String,
-    pub page_start_name: String,
-    pub page_end_name: String,
+    pub template_name: String,
     pub server_port: String,
 }
 
 impl Config {
+    // new Config from path to ssg.conf
     pub fn new(path: PathBuf) -> Self {
         let mut out = Self {
             base_dir: path.parent().unwrap().to_path_buf(),
@@ -35,9 +67,7 @@ impl Config {
             static_path: "".to_string(),
             site_path: "".to_string(),
             include_path: "".to_string(),
-            header_name: "".to_string(),
-            page_start_name: "".to_string(),
-            page_end_name: "".to_string(),
+            template_name: "".to_string(),
             default_title: "".to_string(),
             server_port: "".to_string(),
         };
@@ -58,9 +88,7 @@ impl Config {
                 "include_path" => &mut out.include_path,
                 "site_path" => &mut out.site_path,
                 "default_title" => &mut out.default_title,
-                "header_name" => &mut out.header_name,
-                "page_start_name" => &mut out.page_start_name,
-                "page_end_name" => &mut out.page_end_name,
+                "template_name" => &mut out.template_name,
                 "server_port" => &mut out.server_port,
                 unknown => {
                     eprintln!("Warning: unknown option {unknown} in ssg.conf");
@@ -83,22 +111,8 @@ impl Config {
         out
     }
 
-    pub fn header_path(&self) -> PathBuf {
-        self.base_dir
-            .join(&self.include_path)
-            .join(&self.header_name)
-    }
-
-    pub fn page_start_path(&self) -> PathBuf {
-        self.base_dir
-            .join(&self.include_path)
-            .join(&self.page_start_name)
-    }
-
-    pub fn page_end_path(&self) -> PathBuf {
-        self.base_dir
-            .join(&self.include_path)
-            .join(&self.page_end_name)
+    pub fn template_path(&self) -> PathBuf {
+        self.base_dir.join(&self.include_path).join(&self.template_name)
     }
 
     pub fn abs_src(&self) -> PathBuf {
